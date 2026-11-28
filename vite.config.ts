@@ -11,12 +11,24 @@ export default defineConfig(async ({ mode, command }) => {
     const { authApiPlugin } = await import('./server/auth-middleware.ts')
     plugins.push(authApiPlugin(env))
   }
+  const root = path.resolve(import.meta.dirname ?? '.')
+  const reactRoot = path.join(root, 'node_modules', 'react')
+  const reactDomRoot = path.join(root, 'node_modules', 'react-dom')
+
   return {
     plugins,
     resolve: {
       alias: {
-        '@shared': path.resolve(__dirname, 'shared'),
+        '@shared': path.join(root, 'shared'),
+        react: reactRoot,
+        'react-dom': reactDomRoot,
+        'react/jsx-runtime': path.join(reactRoot, 'jsx-runtime.js'),
+        'react/jsx-dev-runtime': path.join(reactRoot, 'jsx-dev-runtime.js'),
       },
+      dedupe: ['react', 'react-dom'],
+    },
+    optimizeDeps: {
+      include: ['react', 'react-dom', 'react/jsx-runtime'],
     },
   }
 })
