@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { downloadInvoicePdf, downloadInvoiceWord } from './download.ts'
+import { INVOICE_DOC_CSS } from './invoice-theme.ts'
 import { normalizeOrderForInvoice } from './normalize-order.ts'
 import {
   INVOICE_BANK,
@@ -50,8 +51,15 @@ function toLineInputs(items: unknown[]): InvoiceLineInput[] {
   })
 }
 
-const cellPad = { padding: '6px 8px', borderBottom: '1px solid #e5e5e5', verticalAlign: 'top' as const }
-const thStyle = { ...cellPad, fontSize: 10, fontWeight: 600, borderBottom: '1px solid #333', textAlign: 'left' as const }
+function cgstLabel(rate: number) {
+  const r = rate % 1 === 0 ? String(rate) : String(rate)
+  return `CGST${r} (${rate}%)`
+}
+
+function sgstLabel(rate: number) {
+  const r = rate % 1 === 0 ? String(rate) : String(rate)
+  return `SGST${r} (${rate}%)`
+}
 
 export function MauryaTaxInvoice({ order: rawOrder, onClose }: { order: Record<string, unknown>; onClose?: () => void }) {
   const printRef = useRef<HTMLDivElement>(null)
@@ -64,7 +72,7 @@ export function MauryaTaxInvoice({ order: rawOrder, onClose }: { order: Record<s
   const createdAt = String(order.createdAt || new Date().toISOString())
   const invoiceNo = formatMauryaInvoiceNumber(String(order.number || 'CK'), createdAt)
   const invoiceDate = fmtDateInvoice(createdAt)
-  const items = Array.isArray(order.items) ? order.items : [] as unknown[]
+  const items = Array.isArray(order.items) ? order.items : ([] as unknown[])
   const discount = Number(order.discount) || 0
   const orderTotal = Number(order.total) || 0
 
@@ -78,6 +86,7 @@ export function MauryaTaxInvoice({ order: rawOrder, onClose }: { order: Record<s
   )
   const paid = String(order.paymentStatus || '').toLowerCase() === 'paid'
   const dueAmount = paid ? 0 : balanceDue
+  const halfRate = lines[0]?.cgstRate ?? 9
 
   const safeFile = `Tax_Invoice_${invoiceNo.replace(/\//g, '-')}`
 
@@ -88,7 +97,7 @@ export function MauryaTaxInvoice({ order: rawOrder, onClose }: { order: Record<s
     setBusy(kind)
     try {
       if (kind === 'pdf') await downloadInvoicePdf(el, `${safeFile}.pdf`)
-      else downloadInvoiceWord(el, `${safeFile}.doc`)
+      else downloadInvoiceWord(el, `${safeFile}.doc`, INVOICE_DOC_CSS)
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : 'Download failed. Try again.')
     } finally {
@@ -96,8 +105,22 @@ export function MauryaTaxInvoice({ order: rawOrder, onClose }: { order: Record<s
     }
   }
 
+  const PartyBlock = ({ title }: { title: string }) => (
+    <div className="party-col">
+      <div className="section-label">{title}</div>
+      <div className="party-name">{billTo.name}</div>
+      {billTo.lines.map((l) => (
+        <div key={`${title}-${l}`} className="party-line">
+          {l}
+        </div>
+      ))}
+      {billTo.gstin ? <div className="party-line">GSTIN {billTo.gstin}</div> : null}
+      {title === 'Bill To' && billTo.phone ? <div className="party-line">{billTo.phone}</div> : null}
+    </div>
+  )
+
   return (
-    <div className="maurya-invoice-shell" style={{ background: '#fff', borderRadius: 12, padding: 16 }}>
+    <div className="maurya-invoice-shell" style={{ background: '#f5f5f5', borderRadius: 12, padding: 16 }}>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginBottom: 12, flexWrap: 'wrap' }}>
         <button
           type="button"
@@ -107,12 +130,11 @@ export function MauryaTaxInvoice({ order: rawOrder, onClose }: { order: Record<s
             padding: '10px 18px',
             borderRadius: 8,
             border: 'none',
-            background: '#0f62fe',
+            background: '#343a40',
             color: '#fff',
             fontWeight: 600,
             fontSize: 13,
             cursor: busy ? 'wait' : 'pointer',
-            opacity: busy === 'pdf' ? 0.7 : 1,
           }}
         >
           {busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}
@@ -124,13 +146,12 @@ export function MauryaTaxInvoice({ order: rawOrder, onClose }: { order: Record<s
           style={{
             padding: '10px 18px',
             borderRadius: 8,
-            border: '1px solid #0f62fe',
+            border: '1px solid #343a40',
             background: '#fff',
-            color: '#0f62fe',
+            color: '#343a40',
             fontWeight: 600,
             fontSize: 13,
             cursor: busy ? 'wait' : 'pointer',
-            opacity: busy === 'word' ? 0.7 : 1,
           }}
         >
           {busy === 'word' ? 'Preparing Word…' : 'Download Word (.doc)'}
@@ -143,167 +164,155 @@ export function MauryaTaxInvoice({ order: rawOrder, onClose }: { order: Record<s
       </div>
       {downloadError ? <p style={{ color: '#b91c1c', fontSize: 12, marginBottom: 8 }}>{downloadError}</p> : null}
 
-      <div ref={printRef} style={{ maxWidth: 820, margin: '0 auto', fontFamily: 'Helvetica, Arial, sans-serif', color: '#111', fontSize: 11, background: '#fff' }}>
-        {/* Page 1 */}
-        <section className="invoice-page" style={{ background: '#fff', padding: 28, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', borderRadius: 4 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 700 }}>{INVOICE_SELLER.name}</div>
+      <div ref={printRef}>
+        <style>{INVOICE_DOC_CSS}</style>
+        <Div className="invoice-doc invoice-page" style={{ background: '#fff', padding: '32px 36px', maxWidth: 820, margin: '0 auto' }}>
+          <Div className="header-grid">
+            <Div>
+              <div className="seller-name">{INVOICE_SELLER.name}</div>
               {INVOICE_SELLER.lines.map((l) => (
-                <div key={l} style={{ lineHeight: 1.45 }}>
+                <Div key={l} className="seller-line">
                   {l}
-                </div>
+                </Div>
               ))}
-              <div style={{ marginTop: 6 }}>GSTIN {INVOICE_SELLER.gstin}</div>
-              <div>{INVOICE_SELLER.phone}</div>
-              <div>{INVOICE_SELLER.email}</div>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 22, fontWeight: 300, letterSpacing: '0.02em', marginBottom: 8 }}>TAX INVOICE</div>
-              <div style={{ fontSize: 13, fontWeight: 600 }}># {invoiceNo}</div>
-              <div style={{ marginTop: 16, fontSize: 11, color: '#555' }}>Balance Due</div>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>₹{fmtInr(dueAmount, 2)}</div>
-            </div>
-          </div>
+              <Div className="seller-line">GSTIN {INVOICE_SELLER.gstin}</Div>
+              <Div className="seller-line">{INVOICE_SELLER.phone}</Div>
+              <Div className="seller-line">{INVOICE_SELLER.email}</Div>
+            </Div>
+            <Div style={{ textAlign: 'right' }}>
+              <h1 className="title-tax">TAX INVOICE</h1>
+              <Div className="inv-number"># {invoiceNo}</Div>
+              <Div className="balance-label">Balance Due</Div>
+              <Div className="balance-amount">₹{fmtInr(dueAmount, 2)}</Div>
+            </Div>
+          </Div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 16 }}>
-            <div>
-              <div style={{ fontWeight: 700, marginBottom: 4, fontSize: 10, color: '#666' }}>Bill To</div>
-              <div style={{ fontWeight: 600 }}>{billTo.name}</div>
-              {billTo.lines.map((l) => (
-                <div key={l}>{l}</div>
-              ))}
-              {billTo.gstin ? <div style={{ marginTop: 4 }}>GSTIN {billTo.gstin}</div> : null}
-              {billTo.phone ? <div>{billTo.phone}</div> : null}
-            </div>
-            <div>
-              <div style={{ fontWeight: 700, marginBottom: 4, fontSize: 10, color: '#666' }}>Ship To</div>
-              <div style={{ fontWeight: 600 }}>{billTo.name}</div>
-              {billTo.lines.map((l) => (
-                <div key={l}>{l}</div>
-              ))}
-              {billTo.gstin ? <div style={{ marginTop: 4 }}>GSTIN {billTo.gstin}</div> : null}
-            </div>
-          </div>
+          <Div className="party-grid">
+            <PartyBlock title="Bill To" />
+            <PartyBlock title="Ship To" />
+            <Div className="meta-col">
+              <Div className="meta-row">
+                <span>Invoice Date :</span>
+                <span>{invoiceDate}</span>
+              </Div>
+              <Div className="meta-row">
+                <span>Terms :</span>
+                <span>{INVOICE_PAYMENT_TERMS}</span>
+              </Div>
+              <Div className="meta-row">
+                <span>Due Date :</span>
+                <span>{invoiceDate}</span>
+              </Div>
+            </Div>
+          </Div>
 
-          <div style={{ display: 'flex', gap: 32, marginBottom: 12, fontSize: 10 }}>
-            <div>
-              <strong>Invoice Date :</strong> {invoiceDate}
-            </div>
-            <div>
-              <strong>Terms :</strong> {INVOICE_PAYMENT_TERMS}
-            </div>
-            <div>
-              <strong>Due Date :</strong> {invoiceDate}
-            </div>
-          </div>
-          <div style={{ marginBottom: 12, fontSize: 10 }}>
+          <Div className="supply-line">
             <strong>Place Of Supply:</strong> {INVOICE_SELLER.placeOfSupply}
-          </div>
+          </Div>
 
-          <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 16 }}>
+          <table className="items">
             <thead>
               <tr>
-                <th style={thStyle}>#</th>
-                <th style={thStyle}>Description</th>
-                <th style={thStyle}>HSN/SAC</th>
-                <th style={thStyle}>Qty</th>
-                <th style={thStyle}>Rate</th>
-                <th style={thStyle}>CGST</th>
-                <th style={thStyle}>SGST</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Amount</th>
+                <th style={{ width: 28 }}>#</th>
+                <th>Description</th>
+                <th style={{ width: 72 }}>HSN/SAC</th>
+                <th style={{ width: 64 }}>Qty</th>
+                <th style={{ width: 56 }}>Rate</th>
+                <th style={{ width: 64 }}>CGST</th>
+                <th style={{ width: 64 }}>SGST</th>
+                <th style={{ width: 76 }}>Amount</th>
               </tr>
             </thead>
             <tbody>
               {lines.map((line, i) => (
                 <tr key={i}>
-                  <td style={cellPad}>{i + 1}</td>
-                  <td style={{ ...cellPad, fontWeight: 600 }}>{line.name}</td>
-                  <td style={cellPad}>{line.hsnCode}</td>
-                  <td style={cellPad}>
+                  <td>{i + 1}</td>
+                  <td className="desc">{line.name}</td>
+                  <td>{line.hsnCode}</td>
+                  <td>
                     {line.quantity} {line.unit || 'Nos'}
                   </td>
-                  <td style={cellPad}>{fmtInr(line.unitPrice, 2)}</td>
-                  <td style={cellPad}>
-                    <div>{fmtInr(line.cgstAmount, 2)}</div>
-                    <div style={{ fontSize: 9, color: '#666' }}>{line.cgstRate}%</div>
+                  <td>{fmtInr(line.unitPrice, 2)}</td>
+                  <td>
+                    {fmtInr(line.cgstAmount, 2)}
+                    <div className="tax-pct">{line.cgstRate}%</div>
                   </td>
-                  <td style={cellPad}>
-                    <div>{fmtInr(line.sgstAmount, 2)}</div>
-                    <div style={{ fontSize: 9, color: '#666' }}>{line.sgstRate}%</div>
+                  <td>
+                    {fmtInr(line.sgstAmount, 2)}
+                    <div className="tax-pct">{line.sgstRate}%</div>
                   </td>
-                  <td style={{ ...cellPad, textAlign: 'right' }}>{fmtInr(line.lineTotal, 2)}</td>
+                  <td className="amt">{fmtInr(line.lineTotal, 2)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <table style={{ width: 260, fontSize: 11, borderCollapse: 'collapse' }}>
-              <tbody>
+          <table className="totals">
+            <tbody>
+              <tr>
+                <td>Sub Total</td>
+                <td>{fmtInr(subtotal, 2)}</td>
+              </tr>
+              <tr>
+                <td>{cgstLabel(halfRate)}</td>
+                <td>{fmtInr(cgstTotal, 2)}</td>
+              </tr>
+              <tr>
+                <td>{sgstLabel(halfRate)}</td>
+                <td>{fmtInr(sgstTotal, 2)}</td>
+              </tr>
+              {Math.abs(rounding) >= 0.01 && (
                 <tr>
-                  <td style={{ padding: '4px 8px' }}>Sub Total</td>
-                  <td style={{ padding: '4px 8px', textAlign: 'right' }}>{fmtInr(subtotal, 2)}</td>
+                  <td>Rounding</td>
+                  <td>{fmtInr(rounding, 2)}</td>
                 </tr>
-                <tr>
-                  <td style={{ padding: '4px 8px' }}>CGST ({lines[0]?.cgstRate ?? 9}%)</td>
-                  <td style={{ padding: '4px 8px', textAlign: 'right' }}>{fmtInr(cgstTotal, 2)}</td>
-                </tr>
-                <tr>
-                  <td style={{ padding: '4px 8px' }}>SGST ({lines[0]?.sgstRate ?? 9}%)</td>
-                  <td style={{ padding: '4px 8px', textAlign: 'right' }}>{fmtInr(sgstTotal, 2)}</td>
-                </tr>
-                {Math.abs(rounding) >= 0.01 && (
-                  <tr>
-                    <td style={{ padding: '4px 8px' }}>Rounding</td>
-                    <td style={{ padding: '4px 8px', textAlign: 'right' }}>{fmtInr(rounding, 2)}</td>
-                  </tr>
-                )}
-                <tr>
-                  <td style={{ padding: '6px 8px', fontWeight: 700, borderTop: '1px solid #333' }}>Total</td>
-                  <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, borderTop: '1px solid #333' }}>
-                    ₹{fmtInr(total, 2)}
-                  </td>
-                </tr>
-                <tr>
-                  <td style={{ padding: '6px 8px', fontWeight: 700 }}>Balance Due</td>
-                  <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700 }}>₹{fmtInr(dueAmount, 2)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+              )}
+              <tr className="total-line">
+                <td>Total</td>
+                <td>₹{fmtInr(total, 2)}</td>
+              </tr>
+              <tr className="balance-due">
+                <td>Balance Due</td>
+                <td>₹{fmtInr(dueAmount, 2)}</td>
+              </tr>
+            </tbody>
+          </table>
 
-          <div style={{ marginTop: 20, fontSize: 11 }}>
+          <Div className="words-block">
             <strong>Total In Words:</strong>
-            <div style={{ marginTop: 4, fontStyle: 'italic' }}>{amountInIndianWords(total)}</div>
-          </div>
+            <em>{amountInIndianWords(total)}</em>
+          </Div>
 
-          <p style={{ marginTop: 20, fontSize: 11 }}>Thanks for your business.</p>
+          <Div className="bank-block">
+            <p style={{ margin: '0 0 10px' }}>Thanks for your business.</p>
+            <div>
+              <strong>Bank Name :</strong> <span>{INVOICE_BANK.bankName}</span>
+            </div>
+            <div>
+              <strong>Acc Holder Name :</strong> <span>{INVOICE_BANK.accountHolder}</span>
+            </div>
+            <div>
+              <strong>Account No. :</strong> <span>{INVOICE_BANK.accountNo}</span>
+            </div>
+            <div>
+              <strong>IFSC Code :</strong> <span>{INVOICE_BANK.ifsc}</span>
+            </div>
+            <div>
+              <strong>Branch :</strong> <span>{INVOICE_BANK.branch}</span>
+            </div>
+          </Div>
 
-          <div style={{ marginTop: 12, fontSize: 10, lineHeight: 1.55 }}>
-            <div>
-              <strong>Bank Name :</strong> {INVOICE_BANK.bankName}
-            </div>
-            <div>
-              <strong>Acc Holder Name :</strong> {INVOICE_BANK.accountHolder}
-            </div>
-            <div>
-              <strong>Account No. :</strong> {INVOICE_BANK.accountNo}
-            </div>
-            <div>
-              <strong>IFSC Code :</strong> {INVOICE_BANK.ifsc}
-            </div>
-            <div>
-              <strong>Branch :</strong> {INVOICE_BANK.branch}
-            </div>
-          </div>
-        </section>
-
-        {/* Page 2 */}
-        <section className="invoice-page" style={{ background: '#fff', padding: 28, marginTop: 16, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', borderRadius: 4, minHeight: 120 }}>
-          <p style={{ fontSize: 11, lineHeight: 1.6 }}>{INVOICE_TERMS_PAGE2}</p>
-        </section>
+          <Div className="page-2">{INVOICE_TERMS_PAGE2}</Div>
+        </Div>
       </div>
+    </div>
+  )
+}
+
+function Div({ children, className, style }: { children?: ReactNode; className?: string; style?: React.CSSProperties }) {
+  return (
+    <div className={className} style={style}>
+      {children}
     </div>
   )
 }

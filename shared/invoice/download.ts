@@ -15,11 +15,13 @@ function triggerDownload(blob: Blob, fileName: string) {
 
 /** Save invoice DOM as multi-page A4 PDF. */
 export async function downloadInvoicePdf(element: HTMLElement, fileName: string) {
+  await document.fonts?.ready?.catch(() => undefined)
   const canvas = await html2canvas(element, {
     scale: 2,
     useCORS: true,
     logging: false,
     backgroundColor: '#ffffff',
+    windowWidth: element.scrollWidth,
   })
   const imgData = canvas.toDataURL('image/png')
   const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' })
@@ -45,10 +47,10 @@ export async function downloadInvoicePdf(element: HTMLElement, fileName: string)
 }
 
 /** Word-compatible export (HTML document with .doc extension). */
-export function downloadInvoiceWord(element: HTMLElement, fileName: string) {
+export function downloadInvoiceWord(element: HTMLElement, fileName: string, extraCss = '') {
   const html = `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
-<head><meta charset="utf-8"><title>Tax Invoice</title></head>
+<head><meta charset="utf-8"><title>Tax Invoice</title><style>${extraCss}</style></head>
 <body>${element.innerHTML}</body>
 </html>`
   const blob = new Blob(['\ufeff', html], { type: 'application/msword' })
