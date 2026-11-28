@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { adminApi } from '../lib/api'
+import { InvoiceErrorBoundary } from '@shared/invoice/InvoiceErrorBoundary.tsx'
 import { MauryaTaxInvoice } from '@shared/invoice/MauryaTaxInvoice.tsx'
+import { normalizeOrderForInvoice } from '@shared/invoice/normalize-order.ts'
 import { buildTrackingNumber, formatOrderPlacedAt } from '../lib/tracking'
 
 const FULFILMENT_STATUSES = [
@@ -225,7 +227,7 @@ export function OrdersPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setInvoiceOrder(o)}
+                      onClick={() => setInvoiceOrder(normalizeOrderForInvoice(o))}
                       style={{
                         padding: '4px 8px',
                         borderRadius: 4,
@@ -390,17 +392,20 @@ export function OrdersPage() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0,0,0,0.45)',
+            background: 'rgba(0,0,0,0.5)',
             display: 'flex',
-            alignItems: 'center',
+            alignItems: 'flex-start',
             justifyContent: 'center',
-            padding: 24,
+            padding: '24px 16px',
             zIndex: 2000,
+            overflowY: 'auto',
           }}
           onClick={() => setInvoiceOrder(null)}
         >
-          <div onClick={(e) => e.stopPropagation()}>
-            <MauryaTaxInvoice order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
+          <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 880, margin: 'auto' }}>
+            <InvoiceErrorBoundary onClose={() => setInvoiceOrder(null)}>
+              <MauryaTaxInvoice order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
+            </InvoiceErrorBoundary>
           </div>
         </div>
       )}

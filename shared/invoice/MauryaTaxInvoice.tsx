@@ -1,4 +1,6 @@
-import { useRef, useMemo } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { downloadInvoicePdf, downloadInvoiceWord } from './download.ts'
+import { normalizeOrderForInvoice } from './normalize-order.ts'
 import {
   INVOICE_BANK,
   INVOICE_PAYMENT_TERMS,
@@ -17,12 +19,12 @@ import {
 } from './math.ts'
 
 function addrLines(address: Record<string, unknown> | null | undefined, contact: Record<string, unknown> | null | undefined) {
-  const a = address || {}
+  const a = address && typeof address === 'object' ? address : {}
   const parts = [
     a.line1 || a.line_1,
     a.line2 || a.line_2,
     a.city,
-    a.state,
+    a.state || a.region,
     a.postalCode || a.pincode || a.postal_code,
     a.country || 'India',
   ]
@@ -51,15 +53,18 @@ function toLineInputs(items: unknown[]): InvoiceLineInput[] {
 const cellPad = { padding: '6px 8px', borderBottom: '1px solid #e5e5e5', verticalAlign: 'top' as const }
 const thStyle = { ...cellPad, fontSize: 10, fontWeight: 600, borderBottom: '1px solid #333', textAlign: 'left' as const }
 
-export function MauryaTaxInvoice({ order, onClose }: { order: Record<string, unknown>; onClose?: () => void }) {
+export function MauryaTaxInvoice({ order: rawOrder, onClose }: { order: Record<string, unknown>; onClose?: () => void }) {
   const printRef = useRef<HTMLDivElement>(null)
+  const [busy, setBusy] = useState<'pdf' | 'word' | null>(null)
+  const [downloadError, setDownloadError] = useState('')
+  const order = useMemo(() => normalizeOrderForInvoice(rawOrder), [rawOrder])
   const contact = (order.contact || {}) as Record<string, unknown>
   const address = (order.address || order.shippingAddress || {}) as Record<string, unknown>
   const billTo = addrLines(address, contact)
   const createdAt = String(order.createdAt || new Date().toISOString())
   const invoiceNo = formatMauryaInvoiceNumber(String(order.number || 'CK'), createdAt)
   const invoiceDate = fmtDateInvoice(createdAt)
-  const items = Array.isArray(order.items) ? order.items : []
+  const items = Array.isArray(order.items) ? order.items : [] as unknown[]
   const discount = Number(order.discount) || 0
   const orderTotal = Number(order.total) || 0
 
@@ -74,37 +79,30 @@ export function MauryaTaxInvoice({ order, onClose }: { order: Record<string, unk
   const paid = String(order.paymentStatus || '').toLowerCase() === 'paid'
   const dueAmount = paid ? 0 : balanceDue
 
-  const downloadPdf = () => {
-    const prev = document.title
-    document.title = `Tax_Invoice_${invoiceNo.replace(/\//g, '-')}`
-    window.print()
-    document.title = prev
+  const safeFile = `Tax_Invoice_${invoiceNo.replace(/\//g, '-')}`
+
+  const runDownload = async (kind: 'pdf' | 'word') => {
+    const el = printRef.current
+    if (!el) return
+    setDownloadError('')
+    setBusy(kind)
+    try {
+      if (kind === 'pdf') await downloadInvoicePdf(el, `${safeFile}.pdf`)
+      else downloadInvoiceWord(el, `${safeFile}.doc`)
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'Download failed. Try again.')
+    } finally {
+      setBusy(null)
+    }
   }
 
   return (
-    <div className="maurya-invoice-shell">
-      <style>{`
-        @media print {
-          body * { visibility: hidden !important; }
-          .maurya-invoice-shell, .maurya-invoice-shell * { visibility: visible !important; }
-          .maurya-invoice-shell {
-            position: fixed !important;
-            inset: 0 !important;
-            background: #fff !important;
-            padding: 12mm !important;
-            overflow: visible !important;
-            z-index: 99999 !important;
-          }
-          .invoice-no-print { display: none !important; }
-          .invoice-page { page-break-after: always; box-shadow: none !important; }
-          .invoice-page:last-child { page-break-after: auto; }
-        }
-      `}</style>
-
-      <div className="invoice-no-print" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginBottom: 12 }}>
+    <div className="maurya-invoice-shell" style={{ background: '#fff', borderRadius: 12, padding: 16 }}>
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginBottom: 12, flexWrap: 'wrap' }}>
         <button
           type="button"
-          onClick={downloadPdf}
+          disabled={!!busy}
+          onClick={() => void runDownload('pdf')}
           style={{
             padding: '10px 18px',
             borderRadius: 8,
@@ -113,10 +111,29 @@ export function MauryaTaxInvoice({ order, onClose }: { order: Record<string, unk
             color: '#fff',
             fontWeight: 600,
             fontSize: 13,
-            cursor: 'pointer',
+            cursor: busy ? 'wait' : 'pointer',
+            opacity: busy === 'pdf' ? 0.7 : 1,
           }}
         >
-          Download / Print PDF
+          {busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}
+        </button>
+        <button
+          type="button"
+          disabled={!!busy}
+          onClick={() => void runDownload('word')}
+          style={{
+            padding: '10px 18px',
+            borderRadius: 8,
+            border: '1px solid #0f62fe',
+            background: '#fff',
+            color: '#0f62fe',
+            fontWeight: 600,
+            fontSize: 13,
+            cursor: busy ? 'wait' : 'pointer',
+            opacity: busy === 'word' ? 0.7 : 1,
+          }}
+        >
+          {busy === 'word' ? 'Preparing Word…' : 'Download Word (.doc)'}
         </button>
         {onClose && (
           <button type="button" onClick={onClose} style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid #ccc', background: '#fff', cursor: 'pointer' }}>
@@ -124,8 +141,9 @@ export function MauryaTaxInvoice({ order, onClose }: { order: Record<string, unk
           </button>
         )}
       </div>
+      {downloadError ? <p style={{ color: '#b91c1c', fontSize: 12, marginBottom: 8 }}>{downloadError}</p> : null}
 
-      <div ref={printRef} style={{ maxWidth: 820, margin: '0 auto', fontFamily: 'Helvetica, Arial, sans-serif', color: '#111', fontSize: 11 }}>
+      <div ref={printRef} style={{ maxWidth: 820, margin: '0 auto', fontFamily: 'Helvetica, Arial, sans-serif', color: '#111', fontSize: 11, background: '#fff' }}>
         {/* Page 1 */}
         <section className="invoice-page" style={{ background: '#fff', padding: 28, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', borderRadius: 4 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>

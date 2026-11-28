@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { InvoiceErrorBoundary } from '@shared/invoice/InvoiceErrorBoundary.tsx'
 import { MauryaTaxInvoice } from '@shared/invoice/MauryaTaxInvoice.tsx'
+import { normalizeOrderForInvoice } from '@shared/invoice/normalize-order.ts'
 import { FULFILMENT_STEPS, ordersApi, type Order } from '../../lib/orders-api'
 import { formatDate, formatPrice } from '../../utils/format'
 
@@ -155,10 +157,9 @@ export function OrderDetail() {
           onClick={() => setShowInvoice(false)}
         >
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 860, marginTop: 24, marginBottom: 24 }}>
-            <MauryaTaxInvoice
-              order={{ ...order, address: order.shippingAddress } as Record<string, unknown>}
-              onClose={() => setShowInvoice(false)}
-            />
+            <InvoiceErrorBoundary onClose={() => setShowInvoice(false)}>
+              <MauryaTaxInvoice order={normalizeOrderForInvoice(order as Record<string, unknown>)} onClose={() => setShowInvoice(false)} />
+            </InvoiceErrorBoundary>
           </div>
         </div>
       )}
