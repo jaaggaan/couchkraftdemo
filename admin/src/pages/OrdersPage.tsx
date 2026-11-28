@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { adminApi } from '../lib/api'
-import { DemoInvoice } from '../components/DemoInvoice'
+import { MauryaTaxInvoice } from '@shared/invoice/MauryaTaxInvoice.tsx'
 import { buildTrackingNumber, formatOrderPlacedAt } from '../lib/tracking'
 
 const FULFILMENT_STATUSES = [
@@ -321,7 +321,7 @@ export function OrdersPage() {
 
       {section === 'invoices' && (
         <div style={{ background: '#fef3c7', color: '#92400e', borderRadius: 12, padding: 14, marginBottom: 16, fontSize: 12 }}>
-          Demo invoice preview only — production GST format to be finalised later.
+          Tax invoices follow the Maurya Enterprises (ME26) format. Open an order and use Generate invoice → Download / Print PDF.
         </div>
       )}
 
@@ -400,7 +400,7 @@ export function OrdersPage() {
           onClick={() => setInvoiceOrder(null)}
         >
           <div onClick={(e) => e.stopPropagation()}>
-            <DemoInvoice order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
+            <MauryaTaxInvoice order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
           </div>
         </div>
       )}

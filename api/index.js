@@ -1941,6 +1941,10 @@ async function createOrderFromCart(customerId, input) {
       finish: line.finish || finishes[0] || "Standard",
       quantity: Math.round(line.quantity),
       unitPrice: itemPrice,
+      hsnCode: String(dbP?.hsn_code ?? fallbackP?.hsnCode ?? "9403 6000"),
+      gstSlab: String(
+        dbP?.gst_slab ?? fallbackP?.gstSlab ?? "18% GST (Standard Furniture)"
+      ),
       customization: validatedCustomization
     });
   }

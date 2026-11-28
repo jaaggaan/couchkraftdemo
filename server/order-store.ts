@@ -37,6 +37,8 @@ export type OrderItem = {
   finish: string
   quantity: number
   unitPrice: number
+  hsnCode?: string
+  gstSlab?: string
   customization?: any
 }
 
@@ -423,6 +425,10 @@ export async function createOrderFromCart(
       finish: line.finish || finishes[0] || 'Standard',
       quantity: Math.round(line.quantity),
       unitPrice: itemPrice,
+      hsnCode: String(dbP?.hsn_code ?? (fallbackP as { hsnCode?: string } | undefined)?.hsnCode ?? '9403 6000'),
+      gstSlab: String(
+        dbP?.gst_slab ?? (fallbackP as { gstSlab?: string } | undefined)?.gstSlab ?? '18% GST (Standard Furniture)',
+      ),
       customization: validatedCustomization,
     })
   }

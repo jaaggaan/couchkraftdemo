@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { MauryaTaxInvoice } from '@shared/invoice/MauryaTaxInvoice.tsx'
 import { FULFILMENT_STEPS, ordersApi, type Order } from '../../lib/orders-api'
 import { formatDate, formatPrice } from '../../utils/format'
 
@@ -7,6 +8,7 @@ export function OrderDetail() {
   const { orderId = '' } = useParams()
   const [order, setOrder] = useState<Order | null>(null)
   const [error, setError] = useState('')
+  const [showInvoice, setShowInvoice] = useState(false)
 
   const load = () => {
     setError('')
@@ -122,6 +124,44 @@ export function OrderDetail() {
       {order.estimatedDelivery ? <p>Estimated delivery {formatDate(order.estimatedDelivery)}</p> : null}
 
       <Link to={`/account/track?number=${order.number}`}>Track this order</Link>
+
+      {order.paymentStatus === 'paid' ? (
+        <p style={{ marginTop: 20 }}>
+          <button type="button" className="btn" onClick={() => setShowInvoice(true)}>
+            Download tax invoice (PDF)
+          </button>
+        </p>
+      ) : (
+        <p className="form-note" style={{ marginTop: 16 }}>
+          Tax invoice is available after payment is completed.
+        </p>
+      )}
+
+      {showInvoice && order && (
+        <div
+          role="dialog"
+          aria-modal
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.45)',
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'center',
+            padding: 24,
+            zIndex: 2000,
+            overflowY: 'auto',
+          }}
+          onClick={() => setShowInvoice(false)}
+        >
+          <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 860, marginTop: 24, marginBottom: 24 }}>
+            <MauryaTaxInvoice
+              order={{ ...order, address: order.shippingAddress } as Record<string, unknown>}
+              onClose={() => setShowInvoice(false)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
